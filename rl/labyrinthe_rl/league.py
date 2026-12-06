@@ -82,17 +82,20 @@ class Config(train_explorer.Config):
     d_entropy: float = 0.01  # the entropy bonus's coefficient (its floor, with a target)
     d_entropy_target: float = 0.5  # nats per wall decision kept by raising the coefficient (0: fixed coefficient)
     d_entropy_rate: float = 1.0  # dual step: log(coefficient) += rate · (target − wall entropy) per iteration
+    d_es_entropy_target: float = 0.0  # the same floor for the E and S decisions, nats each (0: none; D29: 1.5)
     d_value_coef: float = 0.1
     d_magnet: float = 0.02
     designer_init: str = ""
     # league
     self_share: float = 0.4  # explorer games on the main designer's newest mazes
+    anchor_share: float = 0.0  # explorer games on the fixed designers (PFSP among them; 0: PFSP with the league)
     d_self_share: float = 0.5  # designer mazes explored by the main explorer
     opponents: str = "p2,hard"  # fixed explorers in the designer's league
     p2_checkpoint: str = ""  # default: rl/checkpoints/explorer-NxN.npz
     pfsp_power: float = 2.0
     pfsp_floor: float = 0.1
     pfsp_rate: float = 0.1  # EMA rate of the PFSP statistics
+    pfsp_drop: float = 0.0  # frozen members a side beats outright (x < drop, or > 1 − drop) leave the league
     self_pool: int = 8192
     member_pool: int = 4096  # mazes kept per frozen designer
     member_refresh: int = 512  # of them, re-sampled per iteration (one member at a time, in turn)
@@ -102,6 +105,8 @@ class Config(train_explorer.Config):
     x_exploit_iters: int = 100
     d_exploit_iters: int = 100
     exploit_init: str = "scratch"  # scratch | main
+    exploit_floor: bool = False  # exploiter designers keep the main designer's entropy floors (D29), so they can't be memorized
+    d_worst_iters: int = 0  # with exploit_floor, also train a collapsed designer this long, to measure the worst case only
     exploit_mazes: int = 1024  # held-out mazes to measure an exploiter's gain
     d_eval_mazes: int = 1024
     precision: str = "fp32"
@@ -198,12 +203,21 @@ class League:
         return next((s for s in self.sources if s.name == name), None)
 
     def source_weights(self) -> np.ndarray:
-        """Per slot, the probability that a new game starts on one of its mazes."""
+        """Per slot, the probability that a new game starts on one of its mazes: `self_share` on the
+        main designer, `anchor_share` (if set) by PFSP among the fixed designers, the rest by PFSP
+        among the others."""
         cfg = self.cfg
         w = np.zeros(len(self.sources))
         live = [i for i, s in enumerate(self.sources) if s.active and s.name != "self" and len(s.entrance)]
-        if live:
-            w[live] = (1 - cfg.self_share) * pfsp([self.sources[i].x for i in live], [self.sources[i].prior for i in live], cfg.pfsp_power, cfg.pfsp_floor, True)
+        groups = [live]
+        if cfg.anchor_share:
+            anchors = [i for i in live if self.sources[i].kind == "anchor"]
+            others = [i for i in live if self.sources[i].kind != "anchor"]
+            groups = [g for g in (anchors, others) if g]
+        rest = 1 - cfg.self_share
+        for g in groups:
+            share = rest if len(groups) == 1 else (cfg.anchor_share if self.sources[g[0]].kind == "anchor" else rest - cfg.anchor_share)
+            w[g] = share * pfsp([self.sources[i].x for i in g], [self.sources[i].prior for i in g], cfg.pfsp_power, cfg.pfsp_floor, True)
         me = self.source("self")
         w[self.sources.index(me)] = cfg.self_share if live else 1.0
         return w
@@ -313,6 +327,25 @@ class League:
             "rr": self.rr,
         }
 
+    def drop_beaten(self) -> list:
+        """Frozen members one side now beats outright leave the league (`pfsp_drop`): designers whose
+        mazes the main explorer has learned (x < drop: e.g. a collapsed exploiter it memorized), and
+        explorers the main designer traps completely (x > 1 − drop). Returns their names."""
+        d = self.cfg.pfsp_drop
+        gone = []
+        if not d:
+            return gone
+        for m in self.sources + self.opponents:
+            if not m.active or m.kind not in ("snapshot", "exploiter") or m.x is None:
+                continue
+            beaten = m.x < d if isinstance(m, MazeSource) else m.x > 1 - d
+            if beaten:
+                m.active = False
+                if isinstance(m, MazeSource):
+                    m.walls, m.entrance, m.exit = m.walls[:0], m.entrance[:0], m.exit[:0]
+                gone.append(m.name)
+        return gone
+
     def prune(self, kind: str) -> None:
         """Keep the newest `max_members` frozen members of a kind on each side."""
         for members in (self.sources, self.opponents):
@@ -401,7 +434,8 @@ class DesignerLearner:
         self.opt_state = self.opt.init(params) if opt_state is None else opt_state
         self.magnet = magnet if cfg.d_magnet else None
         self.n_steps = designer.steps(max(wall_band(cfg)))
-        self.ent_coef = cfg.d_entropy
+        self.ent_coef = cfg.d_entropy  # on wall decisions
+        self.es_coef = cfg.d_entropy  # on the E and S decisions
 
     def generate(self, budgets, key) -> tuple:
         final, batch = designer.rollout(self.params, jnp.asarray(budgets, jnp.int32), key, self.cfg.size, self.n_steps, self.dilations, self.magnet)
@@ -409,16 +443,21 @@ class DesignerLearner:
         return mazes, batch
 
     def learn(self, batch, reward, key) -> dict:
-        """One PPO update. With an entropy target, the bonus's coefficient then moves (dual ascent) so
-        the entropy per wall decision, i.e. the variety of walls given E and S, stays at the target."""
-        self.params, self.opt_state, stats = self.update(self.params, self.opt_state, batch, reward, key, self.ent_coef)
+        """One PPO update. With entropy targets, the bonus's coefficients then move (dual ascent) so
+        the entropy per wall decision (the variety of walls given E and S) and per E/S decision stay
+        at least at their targets."""
+        self.params, self.opt_state, stats = self.update(self.params, self.opt_state, batch, reward, key, (self.ent_coef, self.es_coef))
         if self.magnet is not None:
             self.magnet = ema(self.magnet, self.params, self.cfg.magnet_rate)
         stats = {k: float(v) for k, v in stats.items()}
-        stats["entropy_coef"] = self.ent_coef
-        if self.cfg.d_entropy_target:
-            step = self.cfg.d_entropy_rate * (self.cfg.d_entropy_target - stats["wall_entropy"])
-            self.ent_coef = float(np.clip(self.ent_coef * np.exp(step), self.cfg.d_entropy, 1.0))
+        stats["entropy_coef"], stats["es_entropy_coef"] = self.ent_coef, self.es_coef
+        cfg = self.cfg
+        if cfg.d_entropy_target:
+            step = cfg.d_entropy_rate * (cfg.d_entropy_target - stats["wall_entropy"])
+            self.ent_coef = float(np.clip(self.ent_coef * np.exp(step), cfg.d_entropy, 1.0))
+        if cfg.d_es_entropy_target:
+            step = cfg.d_entropy_rate * (cfg.d_es_entropy_target - stats["es_entropy"])
+            self.es_coef = float(np.clip(self.es_coef * np.exp(step), cfg.d_entropy, 1.0))
         return stats
 
 
@@ -488,17 +527,20 @@ def single_pool(src: MazeSource) -> PoolArrays:
                       jnp.zeros(MAX_SLOTS, jnp.int32), jnp.asarray(counts), jnp.asarray(logp))
 
 
-def exploit_designer(cfg: Config, x_params, x_dil, d_main, d_dil, key, deadline: float = 0.0, log=print) -> tuple:
+def exploit_designer(cfg: Config, x_params, x_dil, d_main, d_dil, key, deadline: float = 0.0, log=print, floor: bool = False, iters: int = 0) -> tuple:
     """A fresh designer trained only against a frozen explorer (its sampled policy). Gain = the frozen
-    explorer's walls hit on the exploiter's mazes − on the main designer's, default budget."""
+    explorer's walls hit on the exploiter's mazes − on the main designer's, default budget.
+    `floor`: it keeps the main designer's entropy floors (a family of hard mazes, not one maze);
+    otherwise it is a best response, free to collapse onto a single maze."""
     ws = wall_band(cfg)
     k_init, k_eval, key = jax.random.split(key, 3)
-    dc = replace(cfg, d_magnet=0.0, d_entropy_target=0.0)  # a best response: free to collapse
+    dc = replace(cfg, d_magnet=0.0) if floor else replace(cfg, d_magnet=0.0, d_entropy_target=0.0, d_es_entropy_target=0.0)
+    iters = iters or cfg.d_exploit_iters
     init = d_main if cfg.exploit_init == "main" else designer.init_net(k_init, network.NetConfig(cfg.d_channels, cfg.d_blocks, network.NetConfig().dilations))
     learner = DesignerLearner(dc, init)
     rng = np.random.default_rng(int(jax.random.randint(k_init, (), 0, 2**31 - 1)))
     t0 = time.time()
-    for it in range(cfg.d_exploit_iters):
+    for it in range(iters):
         if deadline and time.time() > deadline:
             return None, None
         key, k1, k2, k3 = jax.random.split(key, 4)
@@ -516,9 +558,10 @@ def exploit_designer(cfg: Config, x_params, x_dil, d_main, d_dil, key, deadline:
         res[f"{name}_path"] = d["path"]
     res["gain"] = res["exploiter_sampled"] - res["main_sampled"]
     res["gain_greedy"] = res["exploiter_greedy"] - res["main_greedy"]
-    res["iterations"] = cfg.d_exploit_iters
+    res["iterations"] = iters
+    res["floor"] = floor
     res["minutes"] = (time.time() - t0) / 60
-    log(f"  designer exploiter: the frozen explorer hits {res['exploiter_sampled']:.2f} walls on its mazes vs {res['main_sampled']:.2f} on the main designer's (gain {res['gain']:+.2f}; greedy explorer {res['gain_greedy']:+.2f}), {res['minutes']:.1f} min")
+    log(f"  designer exploiter{' (entropy floor)' if floor else ''}: the frozen explorer hits {res['exploiter_sampled']:.2f} walls on its mazes vs {res['main_sampled']:.2f} on the main designer's (gain {res['gain']:+.2f}; greedy explorer {res['gain_greedy']:+.2f}), {res['minutes']:.1f} min")
     return learner.params, res
 
 
@@ -615,12 +658,20 @@ def exploit_generation(cfg: Config, run: Path, g: int, deadline: float = 0.0, lo
     xe, rx = exploit_explorer(cfg, dp, d_dil, xp, jax.random.fold_in(key, 0), deadline, log)
     if xe is None:
         return None
-    de, rd = exploit_designer(cfg, xp, x_dil, dp, d_dil, jax.random.fold_in(key, 1), deadline, log)
+    de, rd = exploit_designer(cfg, xp, x_dil, dp, d_dil, jax.random.fold_in(key, 1), deadline, log, floor=cfg.exploit_floor)
     if de is None:
         return None
+    worst = None
+    if cfg.exploit_floor and cfg.d_worst_iters:  # the collapsed best response, measured only
+        _, worst = exploit_designer(cfg, xp, x_dil, dp, d_dil, jax.random.fold_in(key, 2), deadline, log, iters=cfg.d_worst_iters)
+        if worst is None:
+            return None
     learned.save(d / "exploit-explorer.npz", xe, _net_meta(cfg, "explorer", cfg.channels, cfg.blocks, generation=g, exploiter=True))
     learned.save(d / "exploit-designer.npz", de, _net_meta(cfg, "designer", cfg.d_channels, cfg.d_blocks, generation=g, exploiter=True))
     result = {"generation": g, "explorer": rx, "designer": rd, "exploitability": rx["gain"] + rd["gain"], "time": time.time()}
+    if worst is not None:
+        result["designer_worst"] = worst
+        result["exploitability_worst"] = rx["gain"] + worst["gain"]
     tmp = d / "exploit.json.tmp"
     tmp.write_text(json.dumps(result, indent=1))
     os.replace(tmp, d / "exploit.json")
@@ -714,6 +765,7 @@ class Trainer:
         self.it, self.env_steps, self.d_total, self.gens = state["iteration"], state["env_steps"], state["d_mazes"], state["generations"]
         self.elapsed, self.absorbed, self.exploits, self.last_eval = state["elapsed"], state["absorbed"], state["exploits"], state.get("eval")
         self.d.ent_coef = state.get("d_entropy_coef", cfg.d_entropy)
+        self.d.es_coef = state.get("d_es_entropy_coef", cfg.d_entropy)
         self.log(f"resuming {run} at iteration {self.it} ({self.env_steps / 1e6:.2f} M probes, {self.gens} generations)")
 
     def _populate(self, state):
@@ -778,7 +830,7 @@ class Trainer:
             "iteration": self.it, "env_steps": self.env_steps, "d_mazes": self.d_total, "generations": self.gens,
             "elapsed": self.elapsed, "key": np.asarray(jax.random.key_data(self.key)).tolist(),
             "absorbed": self.absorbed, "exploits": self.exploits, "eval": self.last_eval, "league": self.league.state(),
-            "d_entropy_coef": self.d.ent_coef,
+            "d_entropy_coef": self.d.ent_coef, "d_es_entropy_coef": self.d.es_coef,
         }
         tmp = run / "league.json.tmp"
         tmp.write_text(json.dumps(state, indent=1))
@@ -817,8 +869,10 @@ class Trainer:
             self.league.prune("exploiter")
             self.absorbed.append(g)
             self.exploits.append({"generation": g, "iteration": self.it, "explorer_gain": result["explorer"]["gain"],
-                                  "designer_gain": result["designer"]["gain"], "exploitability": result["exploitability"]})
-            self.log(f"exploiters of generation {g} joined: explorer gain {result['explorer']['gain']:+.2f}, designer gain {result['designer']['gain']:+.2f} walls")
+                                  "designer_gain": result["designer"]["gain"], "exploitability": result["exploitability"],
+                                  "exploitability_worst": result.get("exploitability_worst")})
+            worst = f", collapsed designer {result['designer_worst']['gain']:+.2f}" if "designer_worst" in result else ""
+            self.log(f"exploiters of generation {g} joined: explorer gain {result['explorer']['gain']:+.2f}, designer gain {result['designer']['gain']:+.2f}{worst} walls")
 
     # --- evaluation
 
@@ -866,6 +920,9 @@ class Trainer:
         adv = lg.refresh(self.it, self.x.params, self.dil)
         xstats, batch = self.x.iterate(lg.device(), kx)
         x_hits = lg.observe_games(batch)
+        dropped = lg.drop_beaten()
+        if dropped:
+            self.log(f"beaten, out of the league: {', '.join(dropped)}")
         t2 = time.perf_counter()
         self.it += 1
         steps = cfg.envs * cfg.horizon
@@ -904,7 +961,7 @@ class Trainer:
                          + " ".join(f"{k} {v:.1f}" for k, v in rec["x_hits"].items())
                          + f" | ent {x['entropy']:.2f} kl {x['kl']:.3f} mag {x.get('magnet_kl', 0):.3f} bel {x['belief']:.3f}"
                          + f" | D {rec['d_hits']:.2f} (" + " ".join(f"{k} {v:.1f}" for k, v in rec["d_opp_hits"].items())
-                         + f") H {d['seq_entropy']:.1f} nats ({d['wall_entropy']:.2f}/wall, coef {d['entropy_coef']:.3f}) kl {d['kl']:.3f} mag {d.get('magnet_kl', 0):.3f} ev {d['explained_var']:.2f}")
+                         + f") H {d['seq_entropy']:.1f} nats ({d['wall_entropy']:.2f}/wall, {d['es_entropy']:.2f}/E-S; coefs {d['entropy_coef']:.3f}, {d['es_entropy_coef']:.3f}) kl {d['kl']:.3f} mag {d.get('magnet_kl', 0):.3f} ev {d['explained_var']:.2f}")
                 if "eval" in rec:
                     self.log(self.eval_line(rec["eval"]))
                 if cfg.exploiters == "worker" and self.it % 5 == 0:

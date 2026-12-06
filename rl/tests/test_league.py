@@ -227,6 +227,30 @@ def test_league_runs_resumes_and_plays(tmp_path, capsys):
     assert "| generation |" in out and "| 4 |" in out and "d:xg2" in out
 
 
+def test_shares_floors_and_dropping(tmp_path):
+    """D29: the fixed designers keep their share, members the main agents beat outright leave, the E/S
+    floor raises its own coefficient, and exploiter designers keep the floor (with a collapsed one
+    measured on the side)."""
+    run = tmp_path / "league"
+    cfg = tiny_league(tmp_path, anchor_share=0.3, pfsp_drop=0.05, d_es_entropy_target=50.0, exploit_floor=True, d_worst_iters=1, iterations=2)
+    t = league.train(cfg, run, log=lambda *_: None)
+    lg = t.league
+    w = dict(zip([s.name for s in lg.sources], lg.source_weights()))
+    assert w["self"] == pytest.approx(cfg.self_share)
+    assert sum(v for k, v in w.items() if lg.source(k).kind == "anchor") == pytest.approx(0.3)
+    assert t.d.es_coef > cfg.d_entropy and t.d.ent_coef >= cfg.d_entropy  # unreachable E/S target: coefficient rises
+    result = json.loads((run / "league" / "gen-0001" / "exploit.json").read_text())
+    assert result["designer"]["floor"] and not result["designer_worst"]["floor"] and "exploitability_worst" in result
+    # a member the explorer now beats outright is dropped
+    member = lg.source("d:xg1")
+    member.x = 0.01
+    assert lg.drop_beaten() == ["d:xg1"] and not member.active and len(member.entrance) == 0
+    assert "d:xg1" not in {s.name for s, v in zip(lg.sources, lg.source_weights()) if v > 0}
+    from labyrinthe_rl import report
+
+    assert "(floor)" in report.exploiter_table([result])
+
+
 def test_worker_and_designer_vs(tmp_path):
     run = tmp_path / "league"
     cfg = tiny_league(tmp_path, exploiters="worker", iterations=2)
@@ -261,8 +285,11 @@ def test_kaggle_jobs_parse():
     class A:
         net, precision, run, resume, explorer_init, designer_init, extra = "64x6", "fp32", "league-1", False, "runs/stage0/checkpoint.npz", "", ["--gen-every", "200"]
 
-    for name in ("calibrate", "calibrate-alone", "stage0", "league"):
-        for cmd in (c for job in drive.jobs(name, A) for c in job.get("cmds", [job.get("cmd")])):
+    class Resume(A):
+        resume = True
+
+    for name, args in (("calibrate", A), ("calibrate-alone", A), ("stage0", A), ("league", A), ("league", Resume)):
+        for cmd in (c for job in drive.jobs(name, args) for c in job.get("cmds", [job.get("cmd")])):
             cmd = [c.replace("{hours}", "1.5") for c in cmd]
             module, argv = cmd[2], cmd[3:]
             if module == "labyrinthe_rl.calibrate":
@@ -271,6 +298,8 @@ def test_kaggle_jobs_parse():
                 cfg, _ = train_explorer.config_from_args(argv)
                 assert cfg.hours == 1.5 and cfg.channels == 64
             else:
-                cfg, args = league.config_from_args(argv)
+                cfg, parsed = league.config_from_args(argv)
                 assert cfg.hours == 1.5
+                if not parsed.worker and not parsed.designer_vs:  # the main league job, new or resumed, gets --extra
+                    assert cfg.gen_every == 200
     assert "__SPEC__" in (Path(drive.__file__).parent / "kernel.py").read_text()

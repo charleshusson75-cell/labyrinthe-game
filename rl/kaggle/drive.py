@@ -77,8 +77,8 @@ def jobs(name: str, args) -> list:
         ]
     if name == "league":
         main = [PY, "-m", "labyrinthe_rl.league", "--run", f"runs/{args.run}", "--hours", "{hours}"]
-        if args.resume:
-            main += ["--resume"]
+        if args.resume:  # the run keeps its settings, except those given in --extra
+            main += ["--resume", *args.extra]
         else:
             main += ["--size", "5", "--channels", c, "--blocks", b, "--d-channels", c, "--d-blocks", b, "--iterations", "1000000",
                      "--d-mazes", "1024", "--exploiters", "worker", "--explorer-init", args.explorer_init, *TRAIN_GPU, *args.extra]

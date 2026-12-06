@@ -305,6 +305,8 @@ class PPOConfig(NamedTuple):
 
 
 def loss_fn(params, mb: dict, cfg: PPOConfig, dilations, ent_coef):
+    """PPO's losses on a minibatch of decisions. `ent_coef` = (coefficient of the entropy bonus on
+    wall decisions, on the E and S decisions)."""
     logits, value = apply(params, mb["obs"], mb["legal"], dilations)
     w = mb["valid"].astype(jnp.float32)
     n = jnp.maximum(jnp.sum(w), 1.0)
@@ -319,11 +321,14 @@ def loss_fn(params, mb: dict, cfg: PPOConfig, dilations, ent_coef):
     p = jnp.exp(logp_all)
     step_entropy = -jnp.sum(jnp.where(mb["legal"], p * logp_all, 0.0), axis=-1)
     entropy = jnp.sum(w * step_entropy) / n
-    walling = w * (mb["obs"][:, 0, 0, PHASE_E] + mb["obs"][:, 0, 0, PHASE_S] == 0)  # wall decisions
-    total = pg + cfg.value_coef * v_loss - ent_coef * entropy
+    is_wall = (mb["obs"][:, 0, 0, PHASE_E] + mb["obs"][:, 0, 0, PHASE_S]) == 0
+    walling, placing = w * is_wall, w * ~is_wall  # wall decisions; E and S decisions
+    bonus = jnp.sum(w * jnp.where(is_wall, ent_coef[0], ent_coef[1]) * step_entropy) / n
+    total = pg + cfg.value_coef * v_loss - bonus
     stats = {"pg": pg, "value": v_loss, "entropy": entropy, "kl": jnp.sum(w * (mb["logp"] - logp)) / n,
              "clipped": jnp.sum(w * (jnp.abs(ratio - 1) > cfg.clip)) / n,
-             "wall_entropy": jnp.sum(walling * step_entropy) / jnp.maximum(jnp.sum(walling), 1.0)}
+             "wall_entropy": jnp.sum(walling * step_entropy) / jnp.maximum(jnp.sum(walling), 1.0),
+             "es_entropy": jnp.sum(placing * step_entropy) / jnp.maximum(jnp.sum(placing), 1.0)}
     if "mag_logp" in mb:
         kl_mag = jnp.sum(w * jnp.sum(jnp.where(mb["legal"], p * (logp_all - mb["mag_logp"]), 0.0), axis=-1)) / n
         total = total + cfg.magnet * kl_mag
@@ -338,7 +343,8 @@ def make_optimizer(cfg: PPOConfig):
 def make_update(cfg: PPOConfig, dilations):
     """(optimizer, update): `update(params, opt_state, batch, reward, key, entropy=None)` runs the PPO
     epochs on the valid decisions of one batch of mazes (a Python loop around one compiled gradient
-    step, as for the explorer). `entropy` overrides cfg.entropy (an adaptive coefficient)."""
+    step, as for the explorer). `entropy` overrides cfg.entropy (adaptive coefficients): one number, or
+    (wall decisions, E and S decisions)."""
     opt = make_optimizer(cfg)
     grad_fn = jax.grad(loss_fn, has_aux=True)
 
@@ -366,7 +372,7 @@ def make_update(cfg: PPOConfig, dilations):
 
     def update(params, opt_state, batch: DBatch, reward, key, entropy=None):
         flat, explained = prepare(batch, jnp.asarray(reward, jnp.float32))
-        ent_coef = jnp.float32(cfg.entropy if entropy is None else entropy)
+        ent_coef = jnp.broadcast_to(jnp.asarray(cfg.entropy if entropy is None else entropy, jnp.float32), (2,))
         valid = np.flatnonzero(np.asarray(flat["valid"]))  # train on real decisions only
         n_mb = max(1, len(valid) // cfg.minibatch)
         size = min(cfg.minibatch, len(valid))

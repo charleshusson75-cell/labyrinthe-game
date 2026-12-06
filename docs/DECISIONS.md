@@ -751,3 +751,29 @@ noise (+6.4 to +9.2 in between).
 - **More explorer entropy** (bonus 0.01 → 0.03), and exploitability measured on its sampled policy.
 - Keep 32 × 4, PFSP, magnets; drop collapsed exploiters from the explorer's league (they only cost
   games once memorized).
+
+## D29 — League run 2: diverse exploiters, fixed shares, an E/S floor (2026-12-07)
+
+**Context.** Run 1 (D28): a strong designer, but an explorer that memorized each collapsed exploiter's
+single maze instead of becoming robust, an explorer that drifted on the classic designers' mazes
+(anchors fell to 12% of its games), and a designer that played essentially one E/S pair. The user
+asked to continue toward the best bot. GPU quota: 30 h this week (refresh 2026-12-12).
+
+**Decision** (run 2 resumes run 1's agents and league, `drive.py push league --resume`):
+- **Exploiter designers keep the main designer's entropy floors** (`--exploit-floor`). Each is then
+  a *family* of mazes aimed at the frozen explorer: it can't be beaten by memorizing one maze, so
+  joining the league pushes the explorer toward robustness. A collapsed best response is still
+  trained per generation for 60 iterations (`--d-worst-iters`), only to measure the worst case
+  (`exploitability_worst`, comparable with run 1's numbers); it does not join.
+- **Members beaten outright leave the league** (`--pfsp-drop 0.05`): a designer whose mazes the main
+  explorer now handles (walls hit / W < 0.05), or an explorer the main designer traps completely.
+  Run 1's twelve memorized exploiters leave at once.
+- **Fixed shares of the explorer's games:** 35% on the main designer, 25% on the fixed designers
+  (P2's mix, PFSP among them), 40% on the league's frozen designers (`--self-share`,
+  `--anchor-share`). Its competence on human-like, hand-made designs is part of the target.
+- **An E/S floor for the main designer:** ≥ 1.5 nats per E and per S decision (`--d-es-entropy-target`),
+  a second coefficient driven like the wall floor; run 1 ended on ~1 dominant E/S pair (0.17 nats).
+- **Explorer entropy bonus 0.02** (was 0.01): a mild push away from deterministic play, which a
+  designer who knows the explorer traps (RL_DESIGN §2, lesson 2).
+- Unchanged: 32 × 4 networks, PFSP, magnets, a generation every 250 iterations, exploiters on the
+  second GPU.

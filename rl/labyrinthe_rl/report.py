@@ -55,15 +55,20 @@ def curve(records: list, every: int) -> str:
 
 
 def exploiter_table(exploits: list) -> str:
+    """Per generation: the explorer exploiter, the designer exploiter (with the entropy floor when the
+    run used one, D29) and, if measured, the collapsed designer exploiter (a single worst maze)."""
     lines = [
-        "| generation | explorer exploiter: walls, main → exploiter (gain) | designer exploiter: walls, main → exploiter (gain) | exploitability |",
-        "|---|---|---|---|",
+        "| generation | explorer exploiter: walls, main → exploiter (gain) | designer exploiter: walls, main → exploiter (gain) | collapsed designer (gain) | exploitability |",
+        "|---|---|---|---|---|",
     ]
     for e in exploits:
         x, d = e["explorer"], e["designer"]
+        floor = " (floor)" if d.get("floor") else ""
+        worst = e.get("designer_worst")
+        worst_cell = f"{worst['exploiter_sampled']:.2f} ({worst['gain']:+.2f})" if worst else "—"
         lines.append(
             f"| {e['generation']} | {x['main_sampled']:.2f} → {x['exploiter_sampled']:.2f} ({x['gain']:+.2f}) | "
-            f"{d['main_sampled']:.2f} → {d['exploiter_sampled']:.2f} ({d['gain']:+.2f}) | {e['exploitability']:+.2f} |"
+            f"{d['main_sampled']:.2f} → {d['exploiter_sampled']:.2f} ({d['gain']:+.2f}){floor} | {worst_cell} | {e['exploitability']:+.2f} |"
         )
     return "\n".join(lines)
 
@@ -86,7 +91,8 @@ def summary(records: list, state: dict, config: dict) -> str:
             f"{last['iteration']} iterations, {last['env_steps'] / 1e6:.1f} M probes, {last['d_mazes'] / 1e6:.2f} M mazes, "
             f"{state['generations']} generations, {state['elapsed'] / 3600:.2f} h of training "
             f"(median {probes:,.0f} probes/s on the explorer's side, {mazes:,.0f} mazes/s on the designer's); "
-            f"designer entropy coefficient now {state.get('d_entropy_coef', float('nan')):.3f}")
+            f"designer entropy coefficients now {state.get('d_entropy_coef', float('nan')):.3f} (walls), "
+            f"{state.get('d_es_entropy_coef', float('nan')):.3f} (E/S)")
 
 
 def main(argv=None):
