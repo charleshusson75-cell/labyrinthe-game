@@ -777,3 +777,55 @@ asked to continue toward the best bot. GPU quota: 30 h this week (refresh 2026-1
   designer who knows the explorer traps (RL_DESIGN §2, lesson 2).
 - Unchanged: 32 × 4 networks, PFSP, magnets, a generation every 250 iterations, exploiters on the
   second GPU.
+
+## D30 — League run 2's results; consolidate the explorer against the whole population (2026-12-07)
+
+**Run 2** (D29; resumed run 1 on Kaggle, 10.7 h session, commit 8c75220): iterations 3,925 → 8,019,
+probes 128.6 → 262.8 M, mazes 4.0 → 8.2 M, generations 16–31. GPU used this week: 10.72 h of 30.
+
+Exploiters (walls on held-out mazes, sampled policies; "floor" = the designer exploiter kept the
+entropy floors and joined the league; "collapsed" = a single-maze best response, measured only):
+
+| generations | explorer exploiter gain | designer exploiter gain (floor) | collapsed designer gain | exploitability |
+|---|---|---|---|---|
+| 11–15 (run 1's end) | +2.6 | +5.0 (collapsed) | — | +7.6 |
+| 16–21 | +1.7 | +4.6 | +5.1 | +6.3 |
+| 22–26 | +0.9 | +4.2 | +5.1 | +5.2 |
+| 27–31 | +1.1 | +4.1 | +4.8 | +5.2 |
+
+Bench on the Mac (1,000 mazes or deals, 12 walls; walls hit, lower is better for the explorer):
+
+| explorer → / designer ↓ | hard | expert | P2 | stage 0 | P3 run 1 | P3 run 2 |
+|---|---|---|---|---|---|---|
+| P3 run 2 (90% distinct, E→S 10.2) | 6.97 | 6.50 | 6.64 | 6.62 | 6.84 | **5.80** |
+| P3 run 1 (65% distinct, E→S 9.0) | 5.86 | 6.65 | 7.83 | 7.85 | **6.10** | |
+| hard | 11.54 | 5.31 | 4.05 | **3.32** | 4.01 | 4.39 |
+| normal | 10.54 | 5.35 | 4.34 | **3.54** | 4.02 | 4.42 |
+| randomMaze | 7.85 | 5.33 | 4.46 | **3.76** | 4.17 | 4.38 |
+| uniform | **1.54** | 2.60 | 3.33 | 3.82 | 3.64 | 4.18 |
+
+(The run 1 rows come from D28's evaluation, same deals.) Duplicate format, rounds as played: run 2's
+bot vs run 1's 48% (explorer edge +0.08, designer edge −0.35); vs P2 72%, vs the expert 72%, vs stage
+0 73% (run 1: 82 / 76 / 84%). Worst of 32: run 2's explorer 9.61 (run 1 9.45).
+
+**Reading.**
+- Run 2 made the league less exploitable (+7.6 → +5.2 walls), mostly on the explorer side: a
+  specialist explorer now gains only ~1 wall over the main one on its own designer's mazes.
+- The designer became far more varied (65% → 90% distinct mazes, ~118 E/S pairs instead of ~11) for
+  a small loss of strength against learned explorers; the hard planner now does worse on its mazes.
+- The explorers specialize: each P3 explorer is best on its own designer's mazes, stage 0 is best on
+  the classic designers' mazes, and no explorer is best everywhere. Run 2's explorer lost ground on
+  classic mazes despite a 25% anchor share. Run 2's bot is not stronger than run 1's head to head.
+- Designer exploiters still trap every frozen explorer (≈ 10.5 of 12 walls): the explorer's play is
+  still predictable enough to be read by a designer trained against it. Another league run of the
+  same kind would chase a flattening curve.
+
+**Decision: consolidation** (`drive.py push consolidate`, ~3.5 h, both GPUs). The designer is frozen
+at run 2's final weights (`--d-frozen`; it keeps making fresh mazes) and the explorer trains against
+the whole population at once: 20% the final designer, 35% the fixed designers (PFSP among them), 45%
+eight frozen league designers (run 1's generations 8 and 15, run 2's 23, 27 and 31, and the floored
+exploiter designers of generations 20, 25 and 30; `--extra-designers`), entropy back to 0.01. This
+is PSRO's explorer step: a best response to the population mixture, i.e. an explorer good on every
+kind of maze we know, which is what a player will meet. Two starts, one per GPU: run 2's final
+explorer and run 1's (generation 15). The better one on the Mac's balanced evaluation becomes P3's
+explorer; the designer kept is run 2's (variety is the point of P3).

@@ -42,6 +42,11 @@ typically on the second GPU: `--worker`, which picks up new generations as they 
 `--designer-vs PATH` (or `p2`: P2's committed explorer) trains a fresh designer against that one frozen
 explorer (its sampled policy), with the same PPO, and evaluates it like the league's: how exploitable
 that explorer is to a learned designer, and a designer to start a league from (`--designer-init`).
+
+Consolidation (D30): `--d-frozen true` keeps the designer fixed (it still makes fresh mazes for the
+explorer every iteration) and `--extra-designers a.npz,b.npz,...` adds frozen designers to the league,
+so the explorer trains as a best response to the whole population. Use it with `--gen-every 0
+--exploiters off`.
 """
 
 import argparse
@@ -86,6 +91,8 @@ class Config(train_explorer.Config):
     d_value_coef: float = 0.1
     d_magnet: float = 0.02
     designer_init: str = ""
+    d_frozen: bool = False  # the designer doesn't learn: consolidation of the explorer (D30)
+    extra_designers: str = ""  # frozen designers (checkpoint paths, comma-separated) added as league members
     # league
     self_share: float = 0.4  # explorer games on the main designer's newest mazes
     anchor_share: float = 0.0  # explorer games on the fixed designers (PFSP among them; 0: PFSP with the league)
@@ -775,6 +782,9 @@ class Trainer:
             lg.add_source(src)
         rng = np.random.default_rng([cfg.seed, self.it, 1])
         lg.add_source(MazeSource("self", "self", designer.sample_mazes(self.d.params, cfg.size, rng.choice(self.ws, cfg.self_pool), jax.random.key(self.it), self.dil)))
+        for i, path in enumerate(p for p in cfg.extra_designers.split(",") if p):
+            if state is None or not any(m["path"] == path for m in state["league"]["sources"]):
+                self._add_designer_member(f"d:extra{i}", "snapshot", path)
         lg.add_opponent(Opponent("self", "self", lambda w, e, s, key: learned.explore_mazes(self.x.params, w, e, s, key, self.dil, greedy=False)))
         for name in [n.strip() for n in cfg.opponents.split(",") if n.strip()]:
             if name == "hard":
@@ -802,8 +812,9 @@ class Trainer:
             lg.rr = state["league"]["rr"]
 
     def _add_designer_member(self, name: str, kind: str, path: str) -> None:
+        """A frozen designer (path relative to the run directory, or to the working directory)."""
         cfg = self.cfg
-        params, meta, _ = learned.load(self.run / path)
+        params, meta, _ = learned.load(self.run / path if (self.run / path).exists() else path)
         dil = tuple(meta["net"]["dilations"])
         rng = np.random.default_rng([cfg.seed, len(self.league.sources)])
         mazes = designer.sample_mazes(params, cfg.size, rng.choice(self.ws, cfg.member_pool), jax.random.key(len(self.league.sources)), dil)
@@ -910,10 +921,14 @@ class Trainer:
         self.key, kd, ko, ku, kx = jax.random.split(self.key, 5)
         rng = np.random.default_rng(np.asarray(jax.random.key_data(ko)).ravel())
         # 1. designer
-        mazes, dbatch = self.d.generate(rng.choice(self.ws, cfg.d_mazes), kd)
-        hits, who, opp_hits = lg.explore(mazes, ko, rng)
-        dstats = self.d.learn(dbatch, opponent_baseline(hits, who), ku)
-        dstats["seq_entropy"] = seq_entropy(dbatch)
+        if cfg.d_frozen:  # fresh mazes from the fixed designer, no learning
+            mazes = designer.sample_mazes(self.d.params, cfg.size, rng.choice(self.ws, cfg.d_mazes), kd, self.dil)
+            hits, opp_hits, dstats = np.zeros(1), {}, {}
+        else:
+            mazes, dbatch = self.d.generate(rng.choice(self.ws, cfg.d_mazes), kd)
+            hits, who, opp_hits = lg.explore(mazes, ko, rng)
+            dstats = self.d.learn(dbatch, opponent_baseline(hits, who), ku)
+            dstats["seq_entropy"] = seq_entropy(dbatch)
         lg.source("self").replace(mazes)
         t1 = time.perf_counter()
         # 2. explorer
@@ -957,11 +972,13 @@ class Trainer:
                 log_file.write(json.dumps(rec) + "\n")
                 log_file.flush()
                 x, d = rec["x"], rec["d"]
-                self.log(f"it {self.it:5d} {self.env_steps / 1e6:7.2f}M {rec['probes_per_s']:6.0f} probes/s {rec['mazes_per_s']:5.0f} mazes/s | X "
-                         + " ".join(f"{k} {v:.1f}" for k, v in rec["x_hits"].items())
-                         + f" | ent {x['entropy']:.2f} kl {x['kl']:.3f} mag {x.get('magnet_kl', 0):.3f} bel {x['belief']:.3f}"
-                         + f" | D {rec['d_hits']:.2f} (" + " ".join(f"{k} {v:.1f}" for k, v in rec["d_opp_hits"].items())
-                         + f") H {d['seq_entropy']:.1f} nats ({d['wall_entropy']:.2f}/wall, {d['es_entropy']:.2f}/E-S; coefs {d['entropy_coef']:.3f}, {d['es_entropy_coef']:.3f}) kl {d['kl']:.3f} mag {d.get('magnet_kl', 0):.3f} ev {d['explained_var']:.2f}")
+                line = (f"it {self.it:5d} {self.env_steps / 1e6:7.2f}M {rec['probes_per_s']:6.0f} probes/s {rec['mazes_per_s']:5.0f} mazes/s | X "
+                        + " ".join(f"{k} {v:.1f}" for k, v in rec["x_hits"].items())
+                        + f" | ent {x['entropy']:.2f} kl {x['kl']:.3f} mag {x.get('magnet_kl', 0):.3f} bel {x['belief']:.3f}")
+                if d:
+                    line += (f" | D {rec['d_hits']:.2f} (" + " ".join(f"{k} {v:.1f}" for k, v in rec["d_opp_hits"].items())
+                             + f") H {d['seq_entropy']:.1f} nats ({d['wall_entropy']:.2f}/wall, {d['es_entropy']:.2f}/E-S; coefs {d['entropy_coef']:.3f}, {d['es_entropy_coef']:.3f}) kl {d['kl']:.3f} mag {d.get('magnet_kl', 0):.3f} ev {d['explained_var']:.2f}")
+                self.log(line)
                 if "eval" in rec:
                     self.log(self.eval_line(rec["eval"]))
                 if cfg.exploiters == "worker" and self.it % 5 == 0:

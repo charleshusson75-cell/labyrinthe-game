@@ -88,6 +88,19 @@ def jobs(name: str, args) -> list:
             {"name": "league", "gpu": 0, "cmd": main, "margin_hours": 0.1, "essential": True},
             {"name": "exploiters", "gpu": 1, "cmd": [PY, "-m", "labyrinthe_rl.league", "--run", f"runs/{args.run}", "--worker", "--hours", "{hours}"], "margin_hours": 0.15},
         ]
+    if name == "consolidate":  # D30: the designer frozen, the explorer against the whole population, two starts
+        g = "runs/league-1/league/gen-{:04d}/{}"
+        extra = ",".join([g.format(n, "designer.npz") for n in (8, 15, 23, 27, 31)] + [g.format(n, "exploit-designer.npz") for n in (20, 25, 30)])
+        common = ["--size", "5", "--channels", c, "--blocks", b, "--d-channels", c, "--d-blocks", b, "--iterations", "1000000",
+                  "--designer-init", "runs/league-1/designer.npz", "--d-frozen", "true", "--extra-designers", extra,
+                  "--gen-every", "0", "--exploiters", "off", "--entropy", "0.01", "--anchor-share", "0.35", "--self-share", "0.2",
+                  "--d-mazes", "1024", *TRAIN_GPU, *args.extra]
+        return [
+            {"name": "consol-r2", "gpu": 0, "cmd": [PY, "-m", "labyrinthe_rl.league", "--run", "runs/consol-r2", "--hours", "{hours}",
+                                                   "--explorer-init", "runs/league-1/explorer.npz", *common]},
+            {"name": "consol-r1", "gpu": 1, "cmd": [PY, "-m", "labyrinthe_rl.league", "--run", "runs/consol-r1", "--hours", "{hours}",
+                                                   "--explorer-init", g.format(15, "explorer.npz"), *common]},
+        ]
     raise SystemExit(f"unknown job {name!r}")
 
 
@@ -152,7 +165,7 @@ def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("push")
-    p.add_argument("job", choices=["calibrate", "calibrate-alone", "stage0", "league"])
+    p.add_argument("job", choices=["calibrate", "calibrate-alone", "stage0", "league", "consolidate"])
     p.add_argument("--hours", type=float, default=0.5, help="session budget, setup included")
     p.add_argument("--commit", default=None)
     p.add_argument("--net", default="32x4", help="network channels×blocks (both roles; D26: 32x4)")

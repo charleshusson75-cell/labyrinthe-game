@@ -43,9 +43,9 @@ def curve(records: list, every: int) -> str:
     for r in rows:
         x, d = r["eval"]["explorer"], r["eval"]["designer"]
         # the designer's entropy around this iteration (training batches), averaged over 10 iterations
-        near = [by_it[i]["d"] for i in range(r["iteration"] - 9, r["iteration"] + 1) if i in by_it]
-        h = np.mean([n["seq_entropy"] for n in near])
-        hw = np.mean([n["wall_entropy"] for n in near])
+        near = [by_it[i]["d"] for i in range(r["iteration"] - 9, r["iteration"] + 1) if i in by_it and by_it[i]["d"]]
+        h = np.mean([n["seq_entropy"] for n in near]) if near else float("nan")  # nan: a frozen designer
+        hw = np.mean([n["wall_entropy"] for n in near]) if near else float("nan")
         lines.append(
             f"| {r['iteration']} | {r['env_steps'] / 1e6:.1f} M | {r['d_mazes'] / 1e6:.2f} M | {x['uniform']:.2f} | {x['random']:.2f} | "
             f"{x['normal']:.2f} | {x['hard']:.2f} | {x.get('worst32', float('nan')):.2f} | {d['main_greedy']:.2f} / {d['main_sampled']:.2f} | "

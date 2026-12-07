@@ -23,7 +23,8 @@ explores greedily and designs like hard too); learned-b is a second one (`--chec
 two checkpoints head to head. P3 (league.py): p3, its explorer (greedy) and its
 designer (sampled), from `--p3-explorer` / `--p3-designer` (default: the committed
 rl/checkpoints/p3-explorer-NxN.npz and p3-designer-NxN.npz) or a league run's latest (`--p3-run`);
-p3-sampled, the same with the explorer sampling its probes.
+p3-sampled, the same with the explorer sampling its probes; p3b, a second pair of P3 agents from
+another league run (`--p3b-run`), to compare runs head to head.
 
 `--designers` scores designers instead of pairing bots: each designer makes `--deals` mazes and
 every bot of `--explorers` explores all of them (walls hit, mean ± s.e.), with how varied the mazes
@@ -237,11 +238,12 @@ def main(argv=None):
     ap.add_argument("--p3-explorer", default=None, help="P3's explorer (default: rl/checkpoints/p3-explorer-NxN.npz)")
     ap.add_argument("--p3-designer", default=None, help="P3's designer (default: rl/checkpoints/p3-designer-NxN.npz)")
     ap.add_argument("--p3-run", default=None, help="take P3's agents from a league run directory")
+    ap.add_argument("--p3b-run", default=None, help="a second pair of P3 agents (the bot p3b), from a league run directory")
     ap.add_argument("--designers", default=None, help="score these designers instead of pairing bots (e.g. p3,hard,uniform)")
     ap.add_argument("--explorers", default="hard,expert,learned", help="the explorers that score --designers")
     args = ap.parse_args(argv)
     bots = {**BOTS, "expert": expert_bot(args.particles)}
-    lazy = {"learned", "learned-b", "p3", "p3-sampled"}
+    lazy = {"learned", "learned-b", "p3", "p3-sampled", "p3b"}
     if args.designers:
         wanted = set(args.designers.split(",")) | set(args.explorers.split(","))
         known = bots.keys() | lazy | {"uniform", "random"}
@@ -270,6 +272,11 @@ def main(argv=None):
             bots["p3-sampled"] = p3_bot(xp, dp, greedy=False, name="p3-sampled")
         except FileNotFoundError as e:
             ap.error(f"no P3 agents: {e} (train them with league, or pass --p3-explorer / --p3-designer / --p3-run)")
+    if "p3b" in wanted:
+        if not args.p3b_run:
+            ap.error("p3b needs --p3b-run")
+        xb, db = p3_paths(args.size, args.p3b_run)
+        bots["p3b"] = p3_bot(xb, db, name="p3b")
     for kind in ("uniform", "random"):
         bots.setdefault(kind, sampler_bot(kind))
     walls = args.walls or default_wall_budget(args.size)

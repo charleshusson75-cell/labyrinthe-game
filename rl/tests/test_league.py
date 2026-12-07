@@ -213,8 +213,9 @@ def test_league_runs_resumes_and_plays(tmp_path, capsys):
     assert t2.it == 5 and t2.gens == 2 and {s.name for s in t2.league.sources if s.active} >= {"d:g2", "d:xg2"}
 
     # the run's agents play in the evaluator
-    bench.main(["--size", "4", "--deals", "8", "--pairs", "p3:hard", "--p3-run", str(run)])
-    assert "p3 vs hard" in capsys.readouterr().out
+    bench.main(["--size", "4", "--deals", "8", "--pairs", "p3:hard,p3:p3b", "--p3-run", str(run), "--p3b-run", str(run)])
+    out = capsys.readouterr().out
+    assert "p3 vs hard" in out and "p3 vs p3b" in out
     bench.main(["--size", "4", "--deals", "8", "--designers", "p3,hard,uniform", "--explorers", "hard,p3,p3-sampled", "--p3-run", str(run)])
     out = capsys.readouterr().out
     assert "p3" in out and "uniform" in out and "distinct" in out
@@ -288,7 +289,7 @@ def test_kaggle_jobs_parse():
     class Resume(A):
         resume = True
 
-    for name, args in (("calibrate", A), ("calibrate-alone", A), ("stage0", A), ("league", A), ("league", Resume)):
+    for name, args in (("calibrate", A), ("calibrate-alone", A), ("stage0", A), ("league", A), ("league", Resume), ("consolidate", A)):
         for cmd in (c for job in drive.jobs(name, args) for c in job.get("cmds", [job.get("cmd")])):
             cmd = [c.replace("{hours}", "1.5") for c in cmd]
             module, argv = cmd[2], cmd[3:]
@@ -302,4 +303,6 @@ def test_kaggle_jobs_parse():
                 assert cfg.hours == 1.5
                 if not parsed.worker and not parsed.designer_vs:  # the main league job, new or resumed, gets --extra
                     assert cfg.gen_every == 200
+                if cfg.d_frozen:
+                    assert cfg.exploiters == "off" and len(cfg.extra_designers.split(",")) == 8
     assert "__SPEC__" in (Path(drive.__file__).parent / "kernel.py").read_text()
