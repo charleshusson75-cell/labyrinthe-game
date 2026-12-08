@@ -3,8 +3,8 @@
 Status: research plan. Written 2026-10-21, decisions taken 2026-10-22. Implemented so far: the
 exact solver (`research/exact_solve.mjs`), the benchmark (`scripts/benchmark.mjs`), P1: the
 training stack's foundation in `rl/` (§5.1), P2 step 0: the no-learning Bayesian explorer, shipped
-as the "expert" level (§5.2, D21), P2's first learned explorers (§5.3, D23), and P3's designer and
-league, trained on Kaggle GPUs (§5.4, D24–D26; in progress).
+as the "expert" level (§5.2, D21), P2's first learned explorers (§5.3, D23), and P3: a learned
+designer and a league trained on Kaggle GPUs, ending in the final P3 pair (§5.4, D24–D31).
 
 > **Decisions (2026-10-22, see [DECISIONS.md](DECISIONS.md) D15–D20)**
 > - **Saturation:** walls-hit ≈ W is an artifact of a predictable explorer. We train on walls hit,
@@ -272,7 +272,7 @@ with real players.
 | **P0 (done)** | Exact 3×3 solver; bot benchmark; 4×4–10×10 boards in the game | Ground-truth values in §2 |
 | **P1 ✅** (2026-10-22) | `rl/`: JAX engine (any size), lattice encoding, maze samplers, Python ports of today's bots, duplicate-format evaluator, JS→Python parity fixtures in CI (§5.1) | Parity green; ≥ 10⁵ explorer steps/s on 5×5 (CPU). **Met:** 203 fixtures reproduced exactly; 2.5 M steps/s on 5×5 on one CPU core (0.46 M with the hard planner as policy) |
 | **P2** | Explorer learning vs fixed designer mixes (random + "hard"), 4×4 → 5×5, with belief head. **Step 0 ✅** (2026-10-22): Bayesian explorer without learning, the "expert" level (§5.2). **Learned explorer 🟡** (2026-10-25, §5.3) | Fewer walls hit than the "hard" heuristic on 5×5 (step 0: 5.3 vs 7.8–11.5 of 12); now also fewer than "expert" (**met on hard's mazes**: 4×4 and 5×5, §5.3; not on uniform mazes); ≈ equilibrium values on 3×3 |
-| **P3 🟡** (2026-10-26, §5.4) | Full league self-play on 5×5 (both roles, MMD-regularized PPO, exploiters), on Kaggle T4s | Exploitability falls generation after generation; beats "hard" in duplicate matches |
+| **P3 ✅** (2026-12-08, §5.4) | Full league self-play on 5×5 (both roles, MMD-regularized PPO, exploiters), on Kaggle T4s | Exploitability falls generation after generation; beats "hard" in duplicate matches. **Met:** +9.5 → +5.2 walls over 31 generations; the final bot wins 76–78% of rounds against P2, the expert and stage 0 (D31) |
 | **P4** | Ship the 5×5 bot to the site (ONNX); levels = rating bands of checkpoints | < 50 ms per move in the browser |
 | **P5** | Scale: curriculum to 8×8 / 10×10 on a cloud GPU; re-pick default wall budgets (D15) | Near-equilibrium hits/W well below 1; still improving |
 | **P6** | Play-time search with belief particles; race-aware explorer | Measurable gain over the raw network |
@@ -384,7 +384,7 @@ The round scores match the JS benchmark (80% and 86%).
 - **The open weakness is the same as the expert's:** uniform mazes, where hard still does much
   better, and the adversarial pick. This is P3's job: a designer that learns.
 
-### 5.4 P3 — the designer learns too (in progress, 2026-10-26)
+### 5.4 P3 — the designer learns too (2026-10-26 to 2026-12-08)
 
 `rl/labyrinthe_rl/designer.py`, `league.py`, `rl/kaggle/`; choices in [D25](DECISIONS.md) and
 [D26](DECISIONS.md), commands in [rl/README.md](../rl/README.md).
@@ -430,7 +430,20 @@ The round scores match the JS benchmark (80% and 86%).
   exploiters (and the designer's E/S choice) keep variety, so robustness, not recognition, is what
   pays; and to let the explorer randomize more (D28).
 
-**Stages (D24):** calibration ✅, stage 0 ✅, league run 1 ✅, run 2 ⬜ (D28's changes).
+- **League run 2** (D29, D30): exploiter designers kept the entropy floor (so they couldn't be
+  memorized), the fixed designers kept 25% of the explorer's games, the designer's E/S choice got a
+  floor too. Exploitability fell from +7.6 to +5.2 walls and the designer's mazes became 90%
+  distinct, but the explorer specialized on the league's designers.
+- **Consolidation** (D30, D31): the designer frozen, the explorer trained against the whole
+  population at once (PSRO's best response to the mixture). The result is the best all-round
+  explorer so far: 4.34 walls on average over six designers (stage 0 4.80, expert 5.29), worst of 32
+  9.29. **Final P3** = that explorer + run 2's designer: 76–78% of rounds won against P2, the expert
+  and stage 0.
+- **What it leaves:** a designer trained against any frozen explorer still traps it (≈ 10.5 of 12):
+  a network's play is a fixed function of what it sees. That is P6's job (play-time search, which
+  also makes play less predictable), not more league training (D31).
+
+**Stages (D24):** calibration ✅, stage 0 ✅, league runs 1–2 ✅, consolidation ✅. GPU: 25.85 h.
 
 ## 6. Open questions
 

@@ -6,7 +6,7 @@ D15–D23 in [DECISIONS.md](../docs/DECISIONS.md)).
 - **Phase P2:** the learned explorer. A convolutional network with a belief head, trained by PPO
   against a mix of fixed designers (`train_explorer`), and played in the evaluator as the `learned`
   bot.
-- **Phase P3 (in progress):** both roles learn. A designer network (`designer`) and a league of
+- **Phase P3 (done, D24–D31):** both roles learn. A designer network (`designer`) and a league of
   current, frozen, exploiter and fixed agents (`league`), trained on Kaggle GPUs (`rl/kaggle/`),
   played in the evaluator as the `p3` bot.
 
@@ -294,10 +294,25 @@ most walls in. Options: `--bots learned,hard,expert`, `--rounds`, `--candidates`
   prints its jobs' last lines every 15 minutes), `drive.py fetch` (output into
   `rl/runs/kaggle/<time>/`), `drive.py quota` (GPU hours used this week).
 
-### Measured (P3, league run 1, 2026-10-26; [D28](../docs/DECISIONS.md))
+### Measured (P3, final, 2026-12-08; [D31](../docs/DECISIONS.md))
 
-Kaggle T4, 32 × 4 networks: 3,925 iterations, 128.6 M probes and 4.0 M mazes in 10.55 h. The final
-agents are committed as `rl/checkpoints/p3-explorer-5x5.npz` and `p3-designer-5x5.npz` (the `p3` bot).
+P3's agents, committed as `rl/checkpoints/p3-explorer-5x5.npz` and `p3-designer-5x5.npz` (the `p3`
+bot): run 2's designer and the explorer consolidated from run 2 (`league --d-frozen true
+--extra-designers ...`, D30). Walls hit on 1,000 mazes per designer, 12 walls (`bench --designers
+p3,hard,normal,random,uniform,p3b`; p3b = run 1's agents):
+
+| explorer | P3 designer | hard | normal | randomMaze | uniform | run 1 designer | mean | worst of 32 |
+|---|---|---|---|---|---|---|---|---|
+| expert | 6.50 | 5.31 | 5.35 | 5.33 | 2.60 | 6.64 | 5.29 | 9.49 |
+| P2 | 6.64 | 4.05 | 4.34 | 4.46 | 3.33 | 7.62 | 5.07 | 9.55 |
+| stage 0 | 6.62 | 3.32 | 3.54 | 3.76 | 3.82 | 7.74 | 4.80 | 9.43 |
+| **P3** | 4.39 | 3.75 | 3.78 | 4.20 | 3.84 | 6.10 | **4.34** | **9.29** |
+
+The P3 designer's mazes are 90% distinct (E→S 10.2 steps). `bench --pairs` (1,000 deals), rounds as
+played: P3 wins 76% against P2, 78% against the expert, 77% against stage 0, 60% against run 1's
+bot. `report rl/runs/.../league-1` gives the league's curves and the exploiters' gains.
+
+The table below is run 1's, before run 2 and the consolidation (D28).
 
 `bench --designers p3,hard,uniform --explorers hard,expert,learned,learned-b,p3,p3-sampled`
 (1,000 mazes, 12 walls; learned-b = stage 0's explorer):

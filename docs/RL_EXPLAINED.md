@@ -2,13 +2,14 @@
 
 A plain-language companion to [RL_DESIGN.md](RL_DESIGN.md) (the technical plan) and
 [DECISIONS.md](DECISIONS.md) (the why). Written 2026-10-23 for someone with an ML background but
-no reinforcement-learning (RL) experience; state of the code as of 2026-10-26.
+no reinforcement-learning (RL) experience; state of the code as of 2026-12-08.
 
 **Short version:** what you play today is hand-built logic. Humans can beat it because of two
 specific blind spots (§2), and the planned learning is aimed at exactly those. The first learned
 explorer (P2, 2026-10-25) exists in the training code: it beats the expert on bot-made mazes, but it
-isn't connected to the site yet. P3 (started 2026-10-26) trains a maze *designer* too, on Kaggle
-GPUs; status in §7.
+isn't connected to the site yet. P3 (2026-10-26 to 2026-12-08) trained a maze *designer* too, on
+Kaggle GPUs: the resulting pair wins about 3 rounds in 4 against every earlier bot (§7). It isn't on
+the site yet either: that is P4.
 
 ---
 
@@ -165,7 +166,7 @@ The plan as written before the work:
 - *Your input:* say "start P2". Optionally, decide whether RL work keeps landing directly on `main`
   (fine while the site doesn't use it) or goes through pull requests.
 
-**Phase P3 (both roles learn): in progress, 2026-10-26** ([D25–D27](DECISIONS.md)).
+**Phase P3 (both roles learn): done, 2026-12-08** ([D25–D31](DECISIONS.md)).
 
 *Where it stands, in plain terms.* Training moved to Kaggle's free GPUs. A first measurement showed
 the GPU is 14× faster than the Mac, but only for a network as small as P2's, so P3 keeps that size
@@ -190,13 +191,31 @@ in 5 against P2 and 3 in 4 against the expert. The explorer, though, is no harde
 before. A fresh designer trained against a frozen copy still finds a maze where it hits 11 of 12
 walls, and the explorer's "defense" was to memorize that one maze, not to become robust. In game
 terms, it still plays almost deterministically, and a deterministic searcher can always be trapped
-by someone who knows it. That is exactly the 3×3 lesson in §3, point 4. The next run (proposed, not
-started) forces those trap-makers to vary their mazes so memorizing can't work, and lets the
-explorer randomize more.
+by someone who knows it. That is exactly the 3×3 lesson in §3, point 4.
 
-**Then P4–P5.** Each is the same pattern: brief → session → tests + measurements → push.
-- **P4:** shipping (§8).
+*Run 2 and the final step (D29–D31).* The second run forced the trap-makers to vary their mazes, so
+memorizing one maze no longer worked, and made the designer vary where it puts E and S. The bot
+became harder to exploit (a fresh trap-maker gains about 5 walls instead of 7.6), and the designer's
+mazes became much more varied (90% different from each other, against 65%). But the explorer got
+too focused on the league's own designers. So the last step froze the designer and trained the
+explorer for 3.4 GPU hours against *everyone at once*: the classic bots' mazes, the designers from
+both runs and the trap-makers. In ML terms, a best response to the mixture of all opponents. That
+gave the best all-round explorer so far.
+
+*Where P3 ends.* The final bot pairs that explorer with run 2's designer. It wins about 3 rounds in
+4 against P2, against the expert and against the stage-0 explorer, and 60% against run 1's bot. On
+average over six kinds of mazes its explorer hits 4.3 walls of 12, against 4.8 for the best earlier
+learned explorer and 5.3 for the expert. Its designer makes the expert hit 6.5 walls, against at
+most 5.4 for the hand-made designers, and it rarely repeats a maze. What remains: someone who studies
+this exact bot could still design traps for it, because a network always reacts the same way to the
+same situation. More training of the same kind stopped helping there. The tool for it is search at
+play time (P6), which thinks about each position and varies its choices. The next practical step is
+P4, putting this bot on the site.
+
+**Then P4–P6.** Each is the same pattern: brief → session → tests + measurements → push.
+- **P4:** shipping P3's bot to the site (§8).
 - **P5:** bigger boards.
+- **P6:** search at play time, the remaining lever against a player who studies the bot.
 
 ## 8. How each track ships on GitHub
 

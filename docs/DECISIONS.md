@@ -829,3 +829,62 @@ is PSRO's explorer step: a best response to the population mixture, i.e. an expl
 kind of maze we know, which is what a player will meet. Two starts, one per GPU: run 2's final
 explorer and run 1's (generation 15). The better one on the Mac's balanced evaluation becomes P3's
 explorer; the designer kept is run 2's (variety is the point of P3).
+
+## D31 — Consolidation: P3's final explorer; where P3 ends (2026-12-08)
+
+**Run** (D30; Kaggle T4 × 2, one start per GPU, commit 89a77df, 3.51 h session): the designer frozen
+at run 2's final weights (checked: identical after the run), each explorer trained 3.4 h against the
+whole population (20% that designer, 35% the fixed designers, 45% eight frozen league designers),
+entropy 0.01. From run 2's explorer: 1,683 iterations, 55.2 M probes; from run 1's (generation 15):
+1,790 iterations, 58.7 M probes. Both ended on their time budget, without errors. GPU used this
+week: 14.23 h of 30 (run 2 10.72 h, consolidation 3.51 h); P3 in total: 25.85 GPU h over two weeks.
+
+**Balanced evaluation** (Mac, 1,000 mazes per designer at 12 walls, the same mazes for every
+explorer; walls hit, lower is better):
+
+| explorer | P3 run 2 designer | hard | normal | randomMaze | uniform | P3 run 1 designer | mean | worst of 32 |
+|---|---|---|---|---|---|---|---|---|
+| hard planner | 6.97 | 11.54 | 10.54 | 7.85 | **1.54** | **5.71** | 7.36 | 11.55 |
+| expert | 6.50 | 5.31 | 5.35 | 5.33 | 2.60 | 6.64 | 5.29 | 9.49 |
+| P2 | 6.64 | 4.05 | 4.34 | 4.46 | 3.33 | 7.62 | 5.07 | 9.55 |
+| stage 0 | 6.62 | **3.32** | **3.54** | **3.76** | 3.82 | 7.74 | 4.80 | 9.43 |
+| run 1 | 6.84 | 4.01 | 4.02 | 4.17 | 3.64 | 6.17 | 4.81 | 9.45 |
+| run 2 | 5.80 | 4.39 | 4.42 | 4.38 | 4.18 | 7.21 | 5.06 | 9.61 |
+| consolidated from run 1 | **4.22** | 3.87 | 3.90 | 4.25 | 4.09 | 7.36 | 4.62 | 9.54 |
+| **consolidated from run 2** | 4.39 | 3.75 | 3.78 | 4.20 | 3.84 | 6.10 | **4.34** | **9.29** |
+
+Without the frozen designer's own mazes (which it trained against and could learn, since that
+designer no longer adapted), the consolidated explorer from run 2 still averages 4.33, ahead of run
+1 (4.40, its own designer included) and stage 0 (4.44). Stage 0 stays the best on the hand-made
+designers' mazes, by 0.2–0.45 walls.
+
+**Decision.** P3's agents are **the explorer consolidated from run 2** and **run 2's designer**
+(variety is P3's point: 90% distinct mazes, ~118 E/S pairs). They are committed as
+`rl/checkpoints/p3-explorer-5x5.npz` and `p3-designer-5x5.npz` (the bench's `p3` bot), replacing
+run 1's pair.
+
+Head to head (duplicate format, 1,000 deals):
+
+| final P3 vs | explorer edge | designer edge | score (dup) | score (round) |
+|---|---|---|---|---|
+| P3 run 2's bot | +1.50 ± 0.07 | 0 (same designer) | 67% ± 1 | 67% ± 1 |
+| P3 run 1's bot | +1.30 ± 0.08 | −0.54 ± 0.08 | 65% ± 1 | 60% ± 1 |
+| P2 | +1.29 ± 0.07 | +1.48 ± 0.09 | 62% ± 1 | **76% ± 1** |
+| expert | +1.77 ± 0.07 | +0.86 ± 0.08 | 69% ± 1 | **78% ± 1** |
+| stage 0 | +0.89 ± 0.06 | +1.95 ± 0.09 | 57% ± 1 | 77% ± 1 |
+
+**P3 against its targets (D24).**
+- Explorer worst of 32 ≤ 8: **not met** (9.29; P2 9.55).
+- Designer, the expert hits ≥ 7 with varied mazes: **close** (6.50 with 90% distinct mazes; run 1's
+  designer reached 6.65 with 65%; every hand-made designer ≤ 5.4).
+- Exploiters gaining less over generations: **yes**, +9.5 → +5.2 walls over 31 generations (not
+  measured for the consolidated explorer).
+- Head to head: the final bot wins **76–78% of rounds** against P2, the expert and stage 0, and 60%
+  against run 1's bot.
+
+**What is left, and why it needs another tool.** Every frozen explorer can still be trapped by a
+designer trained against it (≈ 10.5 of 12 walls): its play is a fixed function of what it sees, so a
+designer can learn where it will look. More league training of the same network flattened out at
++5 walls of exploitability. The levers left are the ones the plan already holds: play-time search
+over sampled mazes (P6, which also makes play less predictable) and bigger boards (P5, where the
+GPU and a larger network pay off). P3 stops here; shipping these agents is P4.

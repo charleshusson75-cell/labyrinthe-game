@@ -146,10 +146,18 @@ Full design: [RL_DESIGN.md](RL_DESIGN.md); decisions D15–D20 (2026-10-22), D21
     10.7 GPU h. P3's designer makes the expert hit 6.65 walls of 12 (earlier designers ≤ 5.4) and P2
     7.83; P3 wins 82% of rounds as played against P2 and 76% against the expert. But its explorer is
     no more robust (worst of 32: 9.45; P2 9.55), designer exploiters still push it to 11+, and only
-    65% of P3's mazes are distinct. Milestone checkpoints: `rl/checkpoints/p3-*-5x5.npz`
-  - ⬜ League run 2 (proposed in D28, waiting for a check-in): exploiter designers and the main
-    designer's E/S under the entropy floor, more explorer entropy, resume from run 1. GPU used this
-    week: 11.62 h of 30
+    65% of P3's mazes are distinct
+  - ✅ League run 2 (2026-12-07, [D29](DECISIONS.md), [D30](DECISIONS.md)): exploiter designers
+    under the entropy floor, fixed shares, an E/S floor; 262.8 M probes and 8.2 M mazes in all, 31
+    generations, 10.7 GPU h. Exploitability +7.6 → +5.2 walls; the designer's mazes 90% distinct over
+    ~118 E/S pairs. Its explorer specialized (best on P3's mazes, worse on the classic ones)
+  - ✅ Explorer consolidation (2026-12-08, [D31](DECISIONS.md)): designer frozen, the explorer trained
+    3.4 h against the whole population. Best all-rounder: 4.34 walls on average over six designers
+    (stage 0 4.80, run 1 4.81, expert 5.29), worst of 32 9.29. **Final P3** = this explorer + run 2's
+    designer (`rl/checkpoints/p3-*-5x5.npz`): it wins 76% of rounds as played against P2, 78% against
+    the expert, 77% against stage 0, 60% against run 1's bot. GPU: 25.85 h over two weeks
+  - P3 ends here (D31): worst of 32 (9.29) and the expert's ≥ 7 walls (6.50) not met; the remaining
+    exploitability (+5 walls) needs play-time search (P6) rather than more of the same training
 - P4: ship
 - P5: scale to 8×8/10×10
 - P6: play-time search
