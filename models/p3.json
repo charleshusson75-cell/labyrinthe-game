@@ -1,0 +1,541 @@
+{
+ "version": 1,
+ "format": "float32 little-endian, offsets in floats",
+ "explorer": {
+  "channels": 32,
+  "blocks": 4,
+  "dilations": [
+   1,
+   2,
+   4
+  ],
+  "planes": [
+   "OPEN",
+   "WALL",
+   "UNKNOWN",
+   "REACHED",
+   "ENTRANCE",
+   "EXIT",
+   "CELL",
+   "W_TOTAL",
+   "W_FOUND",
+   "SIZE"
+  ],
+  "trained_size": 5,
+  "iteration": 1683,
+  "env_steps": 55148544,
+  "source": "p3-explorer-5x5.npz",
+  "sha256": "52a35cf079cb702f",
+  "tensors": [
+   {
+    "name": "blocks/0/c1/b",
+    "shape": [
+     32
+    ],
+    "offset": 0
+   },
+   {
+    "name": "blocks/0/c1/w",
+    "shape": [
+     3,
+     3,
+     32,
+     32
+    ],
+    "offset": 32
+   },
+   {
+    "name": "blocks/0/c2/b",
+    "shape": [
+     32
+    ],
+    "offset": 9248
+   },
+   {
+    "name": "blocks/0/c2/w",
+    "shape": [
+     3,
+     3,
+     32,
+     32
+    ],
+    "offset": 9280
+   },
+   {
+    "name": "blocks/0/g/b",
+    "shape": [
+     32
+    ],
+    "offset": 18496
+   },
+   {
+    "name": "blocks/0/g/w",
+    "shape": [
+     64,
+     32
+    ],
+    "offset": 18528
+   },
+   {
+    "name": "blocks/1/c1/b",
+    "shape": [
+     32
+    ],
+    "offset": 20576
+   },
+   {
+    "name": "blocks/1/c1/w",
+    "shape": [
+     3,
+     3,
+     32,
+     32
+    ],
+    "offset": 20608
+   },
+   {
+    "name": "blocks/1/c2/b",
+    "shape": [
+     32
+    ],
+    "offset": 29824
+   },
+   {
+    "name": "blocks/1/c2/w",
+    "shape": [
+     3,
+     3,
+     32,
+     32
+    ],
+    "offset": 29856
+   },
+   {
+    "name": "blocks/1/g/b",
+    "shape": [
+     32
+    ],
+    "offset": 39072
+   },
+   {
+    "name": "blocks/1/g/w",
+    "shape": [
+     64,
+     32
+    ],
+    "offset": 39104
+   },
+   {
+    "name": "blocks/2/c1/b",
+    "shape": [
+     32
+    ],
+    "offset": 41152
+   },
+   {
+    "name": "blocks/2/c1/w",
+    "shape": [
+     3,
+     3,
+     32,
+     32
+    ],
+    "offset": 41184
+   },
+   {
+    "name": "blocks/2/c2/b",
+    "shape": [
+     32
+    ],
+    "offset": 50400
+   },
+   {
+    "name": "blocks/2/c2/w",
+    "shape": [
+     3,
+     3,
+     32,
+     32
+    ],
+    "offset": 50432
+   },
+   {
+    "name": "blocks/2/g/b",
+    "shape": [
+     32
+    ],
+    "offset": 59648
+   },
+   {
+    "name": "blocks/2/g/w",
+    "shape": [
+     64,
+     32
+    ],
+    "offset": 59680
+   },
+   {
+    "name": "blocks/3/c1/b",
+    "shape": [
+     32
+    ],
+    "offset": 61728
+   },
+   {
+    "name": "blocks/3/c1/w",
+    "shape": [
+     3,
+     3,
+     32,
+     32
+    ],
+    "offset": 61760
+   },
+   {
+    "name": "blocks/3/c2/b",
+    "shape": [
+     32
+    ],
+    "offset": 70976
+   },
+   {
+    "name": "blocks/3/c2/w",
+    "shape": [
+     3,
+     3,
+     32,
+     32
+    ],
+    "offset": 71008
+   },
+   {
+    "name": "blocks/3/g/b",
+    "shape": [
+     32
+    ],
+    "offset": 80224
+   },
+   {
+    "name": "blocks/3/g/w",
+    "shape": [
+     64,
+     32
+    ],
+    "offset": 80256
+   },
+   {
+    "name": "head/b",
+    "shape": [
+     3
+    ],
+    "offset": 82304
+   },
+   {
+    "name": "head/w",
+    "shape": [
+     1,
+     1,
+     32,
+     3
+    ],
+    "offset": 82307
+   },
+   {
+    "name": "stem/b",
+    "shape": [
+     32
+    ],
+    "offset": 82403
+   },
+   {
+    "name": "stem/w",
+    "shape": [
+     3,
+     3,
+     10,
+     32
+    ],
+    "offset": 82435
+   }
+  ]
+ },
+ "designer": {
+  "channels": 32,
+  "blocks": 4,
+  "dilations": [
+   1,
+   2,
+   4
+  ],
+  "planes": [
+   "WALL",
+   "SETTLED",
+   "PENDING",
+   "LEGAL",
+   "ENTRANCE",
+   "EXIT",
+   "CELL",
+   "DIST_E",
+   "DIST_S",
+   "PHASE_E",
+   "PHASE_S",
+   "W_TOTAL",
+   "W_LEFT",
+   "PATH",
+   "SIZE"
+  ],
+  "trained_size": 5,
+  "iteration": 8019,
+  "env_steps": 262766592,
+  "source": "p3-designer-5x5.npz",
+  "sha256": "1eca226a138fc1e4",
+  "tensors": [
+   {
+    "name": "blocks/0/c1/b",
+    "shape": [
+     32
+    ],
+    "offset": 85315
+   },
+   {
+    "name": "blocks/0/c1/w",
+    "shape": [
+     3,
+     3,
+     32,
+     32
+    ],
+    "offset": 85347
+   },
+   {
+    "name": "blocks/0/c2/b",
+    "shape": [
+     32
+    ],
+    "offset": 94563
+   },
+   {
+    "name": "blocks/0/c2/w",
+    "shape": [
+     3,
+     3,
+     32,
+     32
+    ],
+    "offset": 94595
+   },
+   {
+    "name": "blocks/0/g/b",
+    "shape": [
+     32
+    ],
+    "offset": 103811
+   },
+   {
+    "name": "blocks/0/g/w",
+    "shape": [
+     64,
+     32
+    ],
+    "offset": 103843
+   },
+   {
+    "name": "blocks/1/c1/b",
+    "shape": [
+     32
+    ],
+    "offset": 105891
+   },
+   {
+    "name": "blocks/1/c1/w",
+    "shape": [
+     3,
+     3,
+     32,
+     32
+    ],
+    "offset": 105923
+   },
+   {
+    "name": "blocks/1/c2/b",
+    "shape": [
+     32
+    ],
+    "offset": 115139
+   },
+   {
+    "name": "blocks/1/c2/w",
+    "shape": [
+     3,
+     3,
+     32,
+     32
+    ],
+    "offset": 115171
+   },
+   {
+    "name": "blocks/1/g/b",
+    "shape": [
+     32
+    ],
+    "offset": 124387
+   },
+   {
+    "name": "blocks/1/g/w",
+    "shape": [
+     64,
+     32
+    ],
+    "offset": 124419
+   },
+   {
+    "name": "blocks/2/c1/b",
+    "shape": [
+     32
+    ],
+    "offset": 126467
+   },
+   {
+    "name": "blocks/2/c1/w",
+    "shape": [
+     3,
+     3,
+     32,
+     32
+    ],
+    "offset": 126499
+   },
+   {
+    "name": "blocks/2/c2/b",
+    "shape": [
+     32
+    ],
+    "offset": 135715
+   },
+   {
+    "name": "blocks/2/c2/w",
+    "shape": [
+     3,
+     3,
+     32,
+     32
+    ],
+    "offset": 135747
+   },
+   {
+    "name": "blocks/2/g/b",
+    "shape": [
+     32
+    ],
+    "offset": 144963
+   },
+   {
+    "name": "blocks/2/g/w",
+    "shape": [
+     64,
+     32
+    ],
+    "offset": 144995
+   },
+   {
+    "name": "blocks/3/c1/b",
+    "shape": [
+     32
+    ],
+    "offset": 147043
+   },
+   {
+    "name": "blocks/3/c1/w",
+    "shape": [
+     3,
+     3,
+     32,
+     32
+    ],
+    "offset": 147075
+   },
+   {
+    "name": "blocks/3/c2/b",
+    "shape": [
+     32
+    ],
+    "offset": 156291
+   },
+   {
+    "name": "blocks/3/c2/w",
+    "shape": [
+     3,
+     3,
+     32,
+     32
+    ],
+    "offset": 156323
+   },
+   {
+    "name": "blocks/3/g/b",
+    "shape": [
+     32
+    ],
+    "offset": 165539
+   },
+   {
+    "name": "blocks/3/g/w",
+    "shape": [
+     64,
+     32
+    ],
+    "offset": 165571
+   },
+   {
+    "name": "head/b",
+    "shape": [
+     1
+    ],
+    "offset": 167619
+   },
+   {
+    "name": "head/w",
+    "shape": [
+     1,
+     1,
+     32,
+     1
+    ],
+    "offset": 167620
+   },
+   {
+    "name": "stem/b",
+    "shape": [
+     32
+    ],
+    "offset": 167652
+   },
+   {
+    "name": "stem/w",
+    "shape": [
+     3,
+     3,
+     15,
+     32
+    ],
+    "offset": 167684
+   },
+   {
+    "name": "value/b",
+    "shape": [
+     1
+    ],
+    "offset": 172004
+   },
+   {
+    "name": "value/w",
+    "shape": [
+     64,
+     1
+    ],
+    "offset": 172005
+   }
+  ]
+ },
+ "floats": 172069
+}

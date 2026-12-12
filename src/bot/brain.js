@@ -2,11 +2,16 @@
 
 import { DIRS, edgeKey, neighbor } from '../game/grid.js';
 import { probeError, progressOf } from '../game/match.js';
-import { isOpen, randomMaze } from '../game/maze.js';
+import { isOpen, mazeIssues, randomMaze } from '../game/maze.js';
 import { pick } from '../game/random.js';
 import { expertProbe } from './expert.js';
+import { masterMaze, masterProbe } from './p3.js';
 
-export const LEVELS = ['easy', 'normal', 'hard', 'expert'];
+export const LEVELS = ['easy', 'normal', 'hard', 'expert', 'master'];
+
+/** Boards on which the master level plays its learned networks (trained on 5×5; measured in D32). */
+export const MASTER_SIZES = [4, 5, 6];
+const useNetworks = (level, model, size) => level === 'master' && model && MASTER_SIZES.includes(size);
 
 /**
  * Optimistic distance from every cell to `exit`: known passages cost 0, unknown sides cost 1
@@ -53,9 +58,15 @@ export function rankProbes(size, progress, exit) {
 /**
  * The bot's next probe. 'expert' searches a belief over the hidden maze (expert.js) and needs the
  * opponent's entrance and wall budget; without them, or if no maze fits what it saw, it plays 'hard'.
+ * 'master' plays P3's learned explorer (p3.js, `model`) on 4×4 to 6×6 and like 'expert' elsewhere, or
+ * while the model isn't loaded.
  */
-export function chooseProbe({ size, progress, exit, level = 'normal', rng, entrance, wallCount, expert }) {
-  if (level === 'expert' && entrance != null && wallCount != null) {
+export function chooseProbe({ size, progress, exit, level = 'normal', rng, entrance, wallCount, expert, model }) {
+  if (useNetworks(level, model, size) && entrance != null && wallCount != null) {
+    const p = masterProbe(model, { size, progress, entrance, exit, wallCount });
+    if (p) return p;
+  }
+  if ((level === 'expert' || level === 'master') && entrance != null && wallCount != null) {
     const p = expertProbe({ size, walls: wallCount, entrance, exit, progress, rng, ...expert });
     if (p) return p;
   }
@@ -85,8 +96,17 @@ export function simulateSolve(maze, size, level, rng, expert) {
   return { hits: Infinity, moves: probes.length };
 }
 
-/** A maze for the bot. Harder levels generate candidates and keep the one its own solver hates most. */
-export function designMaze(settings, level, rng) {
+/**
+ * A maze for the bot. Harder levels generate candidates and keep the one its own solver hates most;
+ * 'master' samples P3's learned designer (`model`) on 4×4 to 6×6, and designs like 'hard' elsewhere or
+ * when the wall budget leaves it no room.
+ */
+export function designMaze(settings, level, rng, model) {
+  if (useNetworks(level, model, settings.size)) {
+    const maze = masterMaze(model, settings, rng);
+    if (maze && mazeIssues(maze, settings).length === 0) return maze;
+  }
+  if (level === 'master') level = 'hard';
   // Fewer candidates on big boards, where each simulation costs more: keeps design under ~200 ms.
   const scale = Math.min(1, 25 / settings.size ** 2);
   const candidates = Math.max(1, Math.round(({ easy: 1, normal: 6, hard: 30 }[level] ?? 6) * scale));

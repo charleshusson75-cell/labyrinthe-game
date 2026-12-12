@@ -255,6 +255,30 @@ test('chat goes both ways', async () => {
   );
 });
 
+test('the master bot (learned networks) plays rounds against expert on 5×5', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { parseModel } = await import('../src/bot/p3.js');
+  const root = new URL('../', import.meta.url);
+  const bin = readFileSync(new URL('models/p3.bin', root));
+  const model = parseModel(JSON.parse(readFileSync(new URL('models/p3.json', root))), bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength));
+  const pipe = createPipe();
+  const make = (seat, init, seed) => createSession({ seat, roomCode: 'master', transport: pipe[seat], storage: memoryStorage(), init, rng: seededRng(seed), heartbeat: false });
+  const host = make('host', { name: 'Master', settings: { size: 5, walls: 12 } }, 31);
+  const guest = make('guest', { name: 'Expert' }, 32);
+  const bots = [
+    createBotController(host, { level: 'master', rng: seededRng(3), speed: 0, model }),
+    createBotController(guest, { level: 'expert', rng: seededRng(4), speed: 0, expert: {} }),
+  ];
+  for (let i = 0; i < 3000 && host.state.history.length < 2; i++) {
+    await pipe.settled();
+    if (host.view().phase === 'over' && !host.state.round.rematch.host) host.requestRematch();
+  }
+  bots.forEach((b) => b.destroy());
+  assert.ok(host.state.history.length >= 2, `played ${host.state.history.length} rounds`);
+  assert.deepEqual(host.state.history.map((h) => h.winner), guest.state.history.map((h) => h.winner));
+  assert.notEqual(guest.state.round.verification?.ok, false, 'the master\'s maze and answers check out');
+});
+
 test('bot vs bot plays several rounds', async () => {
   const { pipe, host, guest } = setup({ seed: 21 });
   const bots = [

@@ -158,7 +158,10 @@ Full design: [RL_DESIGN.md](RL_DESIGN.md); decisions D15–D20 (2026-10-22), D21
     the expert, 77% against stage 0, 60% against run 1's bot. GPU: 25.85 h over two weeks
   - P3 ends here (D31): worst of 32 (9.29) and the expert's ≥ 7 walls (6.50) not met; the remaining
     exploitability (+5 walls) needs play-time search (P6) rather than more of the same training
-- P4: ship
+- P4: ship ✅ (2026-12-12, [D32](DECISIONS.md)): level **master** on the site. P3's networks run in
+  the browser through a hand-written forward pass (`src/bot/p3.js`, weights in `models/p3.*`, 688 kB,
+  loaded only for this level), checked against the Python's logits (`tests/p3.test.js`). Learned
+  networks on 4×4–6×6; expert's search and hard's designer on bigger boards
 - P5: scale to 8×8/10×10
 - P6: play-time search
 - P7: per-player adaptation from real logs

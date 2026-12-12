@@ -888,3 +888,44 @@ designer can learn where it will look. More league training of the same network 
 +5 walls of exploitability. The levers left are the ones the plan already holds: play-time search
 over sampled mazes (P6, which also makes play less predictable) and bigger boards (P5, where the
 GPU and a larger network pay off). P3 stops here; shipping these agents is P4.
+
+## D32 — P4: the "master" level, P3's networks in the browser (2026-12-12)
+
+**Context.** The user asked for P3's bot on the website (until now P3 lived only in `rl/`). Left open
+by D18 and RL_EXPLAINED §8: how the networks run in the browser, which boards they play, and what
+happens when they can't.
+
+**Decision.**
+- **A new level, "master" (FR "maître")**, after expert. The home card says it taught itself.
+- **A hand-written forward pass, no runtime library** (`src/bot/p3.js`), instead of ONNX Runtime Web
+  (D18). The networks are two 32 × 4 convolutional towers (172 k parameters): plain loops over
+  Float32Arrays run a move in ~10 ms and a 5×5 maze design (14 decisions) in ~0.16 s in V8, with no
+  dependency to pin, no WebAssembly and nothing to load but the weights. It mirrors
+  `rl/labyrinthe_rl`: the lattice observation, the designer's planes and its look-ahead validity mask.
+- **Weights as files of the site:** `models/p3.json` (shapes, offsets, provenance) + `models/p3.bin`
+  (688 kB of float32), written by `python -m labyrinthe_rl.export_web`, fetched once when a master
+  game starts (other levels never load them).
+- **Parity is tested:** the exporter also writes `tests/fixtures/p3-parity.json` (76 explorer and 112
+  designer positions with Python's logits); `tests/p3.test.js` requires the same legal moves, logits
+  within 2·10⁻³ and the same greedy probe. A master bot plays full rounds against expert over the real
+  session protocol in `tests/session.test.js`.
+- **Play:** the explorer is greedy (its most likely probe, as measured in D31); the designer samples
+  its policy, so its mazes vary.
+- **Boards 4×4 to 6×6 only** (`MASTER_SIZES`), from measurements (bench, 300 mazes per designer,
+  default budgets; walls hit):
+
+  | board | explorer, mean over P3's / hard's / uniform mazes: P3 vs expert | designer: the expert's walls on P3's mazes vs hard's |
+  |---|---|---|
+  | 4×4, 7 walls | 2.51 vs 2.50 | 3.34 vs 1.82 (58% distinct) |
+  | 5×5, 12 | 4.34 vs 5.29 over six designers (D31) | 6.50 vs 5.31 |
+  | 6×6, 19 | 7.14 vs 7.55 | 9.33 vs 9.91 |
+  | 7×7, 27 | 10.03 vs 9.84 | 10.60 vs 15.30 |
+
+  On 5×5 with 8 or 16 walls the explorer still beats the expert on average (and the designer is
+  stronger at 8 walls, weaker at 16). From 7×7 up the networks, trained on 5×5 only, lose to the
+  search: there master explores like expert and designs like hard. It does the same while the model
+  loads, if it fails to load, and when the wall budget exceeds (N−1)² (the designer's mask then has
+  no room).
+
+**Consequences.** Shipping P3 is done for the boards it was trained near; bigger boards need
+training at their size (P5). The site still loads nothing new for the other levels.

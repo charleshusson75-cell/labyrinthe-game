@@ -306,3 +306,16 @@ def test_kaggle_jobs_parse():
                 if cfg.d_frozen:
                     assert cfg.exploiters == "off" and len(cfg.extra_designers.split(",")) == 8
     assert "__SPEC__" in (Path(drive.__file__).parent / "kernel.py").read_text()
+
+
+def test_web_export(tmp_path):
+    """The browser model (P4): every parameter of both networks, in order, with its offset."""
+    from labyrinthe_rl import export_web
+
+    m = export_web.export(learned.DEFAULT_DIR / "p3-explorer-5x5.npz", learned.DEFAULT_DIR / "p3-designer-5x5.npz", tmp_path / "p3")
+    data = np.frombuffer((tmp_path / "p3.bin").read_bytes(), dtype="<f4")
+    assert data.size == m["floats"]
+    params, _, _ = learned.load(learned.DEFAULT_DIR / "p3-designer-5x5.npz")
+    t = next(t for t in m["designer"]["tensors"] if t["name"] == "head/w")
+    assert np.array_equal(data[t["offset"] : t["offset"] + np.prod(t["shape"])], np.asarray(params["head"]["w"]).ravel())
+    assert m["explorer"]["planes"][0] == "OPEN" and m["designer"]["planes"][3] == "LEGAL"

@@ -7,9 +7,9 @@ no reinforcement-learning (RL) experience; state of the code as of 2026-12-08.
 **Short version:** what you play today is hand-built logic. Humans can beat it because of two
 specific blind spots (§2), and the planned learning is aimed at exactly those. The first learned
 explorer (P2, 2026-10-25) exists in the training code: it beats the expert on bot-made mazes, but it
-isn't connected to the site yet. P3 (2026-10-26 to 2026-12-08) trained a maze *designer* too, on
-Kaggle GPUs: the resulting pair wins about 3 rounds in 4 against every earlier bot (§7). It isn't on
-the site yet either: that is P4.
+isn't connected to the site. P3 (2026-10-26 to 2026-12-08) trained a maze *designer* too, on
+Kaggle GPUs: the resulting pair wins about 3 rounds in 4 against every earlier bot (§7). Since
+2026-12-12 it is on the site as the **master** level (P4, D32).
 
 ---
 
@@ -19,6 +19,7 @@ the site yet either: that is P4.
 |---|---|---|---|
 | easy / normal / hard | **Optimistic planner:** assumes every side it hasn't tried is open, takes the shortest route to S, tries the first untested side on it. Easy and normal add randomness. | Draws random mazes and keeps the one its own optimistic planner struggles with most (best of 1 / 6 / 30). | No |
 | **expert** | **Bayesian search** (below) | Same generator as "normal": best of 6 | No |
+| **master** (2026-12-12) | P3's learned explorer network (on 4×4–6×6; like expert above) | P3's learned designer network (on 4×4–6×6; like hard above) | Learned offline by self-play; doesn't learn while you play |
 
 **The expert explorer** (`src/bot/expert.js`). It holds about 100–400 complete guesses of your maze.
 Each guess is consistent with everything it has seen: exactly W walls, S reachable from E, every
@@ -41,13 +42,13 @@ nothing is remembered between rounds or between players.
 **In the repo but not on the site:**
 - **`research/exact_solve.mjs`:** the exact optimum on 3×3 boards (ground truth for perfect play).
 - **`scripts/benchmark.mjs`:** plays the bots against each other.
-- **`rl/`, the Python training engine (P1):**
+- **`rl/`, the Python training engine:**
   - game simulation at about 2.5 million moves per second on one core;
   - the maze encoded as an image (D17);
-  - the current bots ported, plus a bridge that runs the real expert;
-  - fair same-maze comparisons.
-
-  No neural network exists yet.
+  - the hand-written bots ported, plus a bridge that runs the real expert;
+  - fair same-maze comparisons;
+  - the training of the learned explorer (P2) and of the master level's two networks (P3), which
+    `python -m labyrinthe_rl.export_web` exports to `models/` for the site.
 
 ## 2. Why a human can beat both
 
@@ -209,11 +210,11 @@ learned explorer and 5.3 for the expert. Its designer makes the expert hit 6.5 w
 most 5.4 for the hand-made designers, and it rarely repeats a maze. What remains: someone who studies
 this exact bot could still design traps for it, because a network always reacts the same way to the
 same situation. More training of the same kind stopped helping there. The tool for it is search at
-play time (P6), which thinks about each position and varies its choices. The next practical step is
-P4, putting this bot on the site.
+play time (P6), which thinks about each position and varies its choices. That bot is now on the
+site as the **master** level (P4, D32): the two networks run in your browser.
 
 **Then P4–P6.** Each is the same pattern: brief → session → tests + measurements → push.
-- **P4:** shipping P3's bot to the site (§8).
+- **P4:** shipping P3's bot to the site (§8). Done 2026-12-12: the master level (D32).
 - **P5:** bigger boards.
 - **P6:** search at play time, the remaining lever against a player who studies the bot.
 

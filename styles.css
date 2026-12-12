@@ -393,6 +393,7 @@ select:focus {
 .seg--levels label {
   flex: 1;
   display: flex;
+  min-width: 0; /* five levels must fit a phone's width */
 }
 
 .seg--levels label span {
@@ -1486,6 +1487,11 @@ select:focus {
 
   .seg button {
     padding: 8px 9px;
+  }
+
+  .seg--levels label span {
+    padding: 8px 4px;
+    font-size: 0.9rem;
   }
 
   .invite-row {

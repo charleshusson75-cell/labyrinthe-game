@@ -6,7 +6,8 @@ the exit of your opponent's maze, one guess at a time. First to reach the other'
 **▶ Play: https://charleshusson75-cell.github.io/labyrinthe-game/**
 
 - 🧑‍🤝‍🧑 **Play a friend online.** Create a game, send the link, each plays on their own screen.
-- 🤖 **Play the computer** (easy / normal / hard / expert).
+- 🤖 **Play the computer** (easy / normal / hard / expert / master). Master is a neural network
+  that taught itself by self-play (rl/, docs/RL_EXPLAINED.md); it runs in your browser.
 - 🔒 **No peeking, no cheating.** Your maze never leaves your browser during the game, and at the end
   both mazes are checked against a fingerprint locked in before the first move.
 - 🔄 Survives page reloads, Wi-Fi drops and phones going to sleep.
@@ -121,10 +122,12 @@ src/
   i18n.js            English & French strings
   game/              pure rules, no DOM: grid, maze, match (turns, winner, verification), sha256
   net/               session (state + protocol), transports: PeerJS, BroadcastChannel, in-memory pipe
-  bot/               computer player: maze designer, solvers (heuristic; expert = Bayesian search), controller
+  bot/               computer player: maze designer, solvers (heuristic; expert = Bayesian search;
+                     master = learned networks, p3.js), controller
+models/              the master level's network weights (exported from rl/)
   app/               routing glue: rooms, saved games & preferences, tab lock
   ui/                screens (home, game), SVG board, sounds, DOM helpers
-tests/               node --test suites
+tests/               node --test suites (p3.test.js: the browser networks against the Python's)
 research/            exact_solve.mjs: exact equilibrium on 3×3 boards (ground truth for the RL work)
 scripts/serve.mjs    zero-dependency dev server
 docs/                decisions, plan, protocol
